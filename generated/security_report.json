@@ -1,0 +1,25 @@
+{
+  "security_report": [
+    {
+      "filename": "task_1.py",
+      "risk_level": "low",
+      "findings": []
+    },
+    {
+      "filename": "task_2.py",
+      "risk_level": "low",
+      "findings": []
+    },
+    {
+      "filename": "task_3.py",
+      "risk_level": "low",
+      "findings": [
+        {
+          "issue": "Incomplete code - file appears to be truncated at the end",
+          "line": "103",
+          "fix": "Complete the file by closing all open strings and functions"
+        }
+      ]
+    }
+  ]
+}

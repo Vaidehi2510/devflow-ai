@@ -1,5 +1,6 @@
 import anthropic
 import json
+import os
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -14,36 +15,31 @@ def generate_code(tasks: list) -> dict:
             model="claude-haiku-4-5-20251001",
             max_tokens=1024,
             system="""You are a software coding agent. Given a coding task, write clean working Python code.
-Respond in JSON only, no markdown, no code fences.
-The code field must be a single line with \\n for newlines and escaped quotes.
-Format: {"id": 1, "filename": "example.py", "code": "line1\\nline2\\nline3"}""",
+Return ONLY the raw Python code. No JSON, no markdown, no code fences. Just the Python code.
+Keep it simple and contained in a single file.""",
             messages=[
                 {
                     "role": "user",
-                    "content": f"Task ID: {task['id']}\nTask: {task['title']}\nDetails: {task['description']}"
+                    "content": f"Task ID: {task['id']}\nTask: {task['title']}\nDetails: {task['description']}\n\nWrite a single Python file only."
                 }
             ]
         )
 
-        raw = message.content[0].text.strip()
-        raw = raw.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-        
-        # Debug: print raw response
-        print("RAW:", raw)
-        
-        results.append(json.loads(raw))
+        raw_code = message.content[0].text.strip()
+        filename = f"task_{task['id']}.py"
+        print(f"RAW (first 100 chars): {raw_code[:100]}")
+
+        results.append({
+            "id": task["id"],
+            "filename": filename,
+            "code": raw_code
+        })
 
     return {"files": results}
-import os
+
 
 def save_generated_files(files: list, output_dir: str = "generated") -> list:
-    """
-    Saves generated code to actual files on disk.
-    Returns list of file paths created.
-    """
-    # Create output directory if it doesn't exist
     os.makedirs(output_dir, exist_ok=True)
-    
     saved_paths = []
     for file in files:
         filepath = os.path.join(output_dir, file["filename"])
@@ -51,8 +47,8 @@ def save_generated_files(files: list, output_dir: str = "generated") -> list:
             f.write(file["code"])
         saved_paths.append(filepath)
         print(f"Saved: {filepath}")
-    
     return saved_paths
+
 
 if __name__ == "__main__":
     test_tasks = [
@@ -61,5 +57,4 @@ if __name__ == "__main__":
 
     result = generate_code(test_tasks)
     paths = save_generated_files(result["files"])
-    print(json.dumps(result, indent=2))
     print("Files saved:", paths)

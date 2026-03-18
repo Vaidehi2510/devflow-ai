@@ -8,10 +8,6 @@ load_dotenv()
 client = anthropic.Anthropic()
 
 def scan_for_vulnerabilities(saved_files: list) -> dict:
-    """
-    Scans generated code files for security vulnerabilities.
-    Returns a security report.
-    """
     all_findings = []
 
     for filepath in saved_files:
@@ -25,9 +21,8 @@ def scan_for_vulnerabilities(saved_files: list) -> dict:
             max_tokens=1024,
             system="""You are a security scanning agent. Analyze code for vulnerabilities.
 Check for: hardcoded secrets, SQL injection, XSS, insecure imports, missing input validation.
-Respond in JSON only, no markdown, no code fences.
-Format: {"filename": "example.py", "risk_level": "low|medium|high", "findings": [{"issue": "...", "line": "...", "fix": "..."}]}
-If no issues found, return empty findings list.""",
+Respond in JSON only. No markdown, no code fences, no explanation text whatsoever.
+Format: {"filename": "example.py", "risk_level": "low|medium|high", "findings": [{"issue": "...", "line": "...", "fix": "..."}]}""",
             messages=[
                 {
                     "role": "user",
@@ -38,7 +33,12 @@ If no issues found, return empty findings list.""",
 
         raw = message.content[0].text.strip()
         raw = raw.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-        print("RAW:", raw)
+        start = raw.find("{")
+        end = raw.rfind("}") + 1
+        if start != -1 and end != 0:
+            raw = raw[start:end]
+
+        print("RAW:", raw[:100])
         all_findings.append(json.loads(raw))
 
     return {"security_report": all_findings}
@@ -54,7 +54,7 @@ def save_security_report(report: dict, output_dir: str = "generated") -> str:
 
 
 if __name__ == "__main__":
-    files_to_scan = ["generated/login_button.py"]
+    files_to_scan = ["generated/task_1.py", "generated/task_2.py", "generated/task_3.py"]
     result = scan_for_vulnerabilities(files_to_scan)
     path = save_security_report(result)
     print(json.dumps(result, indent=2))

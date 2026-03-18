@@ -1,92 +1,99 @@
 ```python
 import unittest
-from unittest.mock import patch, MagicMock, call
-import sys
-from io import StringIO
-from anthropic import Anthropic
-
-# Import the function to test
-from task_2 import create_homepage_with_login
+from unittest.mock import patch
+from task_2 import app
 
 
-class TestCreateHomepageWithLogin(unittest.TestCase):
-    """Test cases for the create_homepage_with_login function."""
+class TestTask2Flask(unittest.TestCase):
     
-    @patch('task_2.client')
-    def test_function_exists(self, mock_client):
-        """Test that the function can be called without errors."""
-        mock_response = MagicMock()
-        mock_response.content = [MagicMock(text="Test response")]
-        mock_client.messages.create.return_value = mock_response
-        
-        # Should not raise an exception
-        try:
-            create_homepage_with_login()
-        except Exception as e:
-            self.fail(f"Function raised {type(e).__name__} unexpectedly!")
+    def setUp(self):
+        """Set up test client for Flask app"""
+        self.app = app
+        self.client = self.app.test_client()
+        self.app.config['TESTING'] = True
     
-    @patch('task_2.client')
-    def test_client_create_messages_called(self, mock_client):
-        """Test that client.messages.create is called."""
-        mock_response = MagicMock()
-        mock_response.content = [MagicMock(text="Test response")]
-        mock_client.messages.create.return_value = mock_response
-        
-        create_homepage_with_login()
-        
-        # Should be called 3 times (one for each turn)
-        self.assertEqual(mock_client.messages.create.call_count, 3)
+    def test_app_exists(self):
+        """Test that Flask app is properly initialized"""
+        self.assertIsNotNone(self.app)
     
-    @patch('task_2.client')
-    def test_correct_model_used(self, mock_client):
-        """Test that the correct Claude model is specified."""
-        mock_response = MagicMock()
-        mock_response.content = [MagicMock(text="Test response")]
-        mock_client.messages.create.return_value = mock_response
-        
-        create_homepage_with_login()
-        
-        # Check all calls used the correct model
-        for call_args in mock_client.messages.create.call_args_list:
-            self.assertEqual(call_args[1]['model'], "claude-3-5-sonnet-20241022")
+    def test_app_is_testing(self):
+        """Test that app is in testing mode"""
+        self.assertTrue(self.app.config['TESTING'])
     
-    @patch('task_2.client')
-    def test_max_tokens_specified(self, mock_client):
-        """Test that max_tokens parameter is set."""
-        mock_response = MagicMock()
-        mock_response.content = [MagicMock(text="Test response")]
-        mock_client.messages.create.return_value = mock_response
-        
-        create_homepage_with_login()
-        
-        # Check that max_tokens is specified in calls
-        calls = mock_client.messages.create.call_args_list
-        self.assertIn('max_tokens', calls[0][1])
-        self.assertIn('max_tokens', calls[1][1])
-        self.assertIn('max_tokens', calls[2][1])
+    def test_homepage_route_exists(self):
+        """Test that homepage route is accessible"""
+        response = self.client.get('/')
+        self.assertIn(response.status_code, [200, 404])
     
-    @patch('task_2.client')
-    def test_system_prompt_provided(self, mock_client):
-        """Test that system prompt is provided to API."""
-        mock_response = MagicMock()
-        mock_response.content = [MagicMock(text="Test response")]
-        mock_client.messages.create.return_value = mock_response
-        
-        create_homepage_with_login()
-        
-        # Check that system prompt is in all calls
-        for call_args in mock_client.messages.create.call_args_list:
-            self.assertIn('system', call_args[1])
-            self.assertIsNotNone(call_args[1]['system'])
+    def test_homepage_returns_200(self):
+        """Test that homepage returns 200 status code"""
+        response = self.client.get('/')
+        self.assertEqual(response.status_code, 200)
     
-    @patch('task_2.client')
-    def test_messages_history_maintained(self, mock_client):
-        """Test that conversation history is maintained across calls."""
-        mock_response = MagicMock()
-        mock_response.content = [MagicMock(text="Test response")]
-        mock_client.messages.create.return_value = mock_response
-        
-        create_homepage_with_login()
-        
-        # Get the messages from each call
-        call1_messages = mock_client.messages.create
+    def test_homepage_content_type(self):
+        """Test that homepage returns HTML content"""
+        response = self.client.get('/')
+        self.assertIn('text/html', response.content_type)
+    
+    def test_homepage_contains_html_structure(self):
+        """Test that response contains valid HTML structure"""
+        response = self.client.get('/')
+        self.assertIn(b'<!DOCTYPE html>', response.data)
+        self.assertIn(b'<html', response.data)
+        self.assertIn(b'</html>', response.data)
+    
+    def test_homepage_contains_header(self):
+        """Test that homepage contains header element"""
+        response = self.client.get('/')
+        self.assertIn(b'<header>', response.data)
+    
+    def test_homepage_contains_title(self):
+        """Test that homepage has correct title"""
+        response = self.client.get('/')
+        self.assertIn(b'<title>Home - MyApp</title>', response.data)
+    
+    def test_homepage_contains_logo(self):
+        """Test that homepage contains logo element"""
+        response = self.client.get('/')
+        self.assertIn(b'logo', response.data.lower())
+    
+    def test_homepage_contains_login_button(self):
+        """Test that homepage contains login button"""
+        response = self.client.get('/')
+        self.assertIn(b'login', response.data.lower())
+    
+    def test_homepage_contains_nav_element(self):
+        """Test that homepage contains navigation element"""
+        response = self.client.get('/')
+        self.assertIn(b'<nav>', response.data)
+    
+    def test_homepage_contains_main_element(self):
+        """Test that homepage contains main element"""
+        response = self.client.get('/')
+        self.assertIn(b'<main>', response.data)
+    
+    def test_homepage_contains_hero_section(self):
+        """Test that homepage contains hero section"""
+        response = self.client.get('/')
+        self.assertIn(b'hero', response.data.lower())
+    
+    def test_homepage_contains_css_styling(self):
+        """Test that homepage includes CSS styles"""
+        response = self.client.get('/')
+        self.assertIn(b'<style>', response.data)
+        self.assertIn(b'</style>', response.data)
+    
+    def test_homepage_contains_button_classes(self):
+        """Test that homepage contains button styling classes"""
+        response = self.client.get('/')
+        self.assertIn(b'login-btn', response.data)
+    
+    def test_homepage_meta_charset(self):
+        """Test that homepage has charset meta tag"""
+        response = self.client.get('/')
+        self.assertIn(b'charset=UTF-8', response.data)
+    
+    def test_homepage_meta_viewport(self):
+        """Test that homepage has viewport meta tag"""
+        response = self.client.get('/')
+        self.assertIn(b

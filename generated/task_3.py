@@ -1,137 +1,129 @@
 ```python
-import anthropic
-import json
-
-def setup_navigation_routing():
-    """
-    Use Claude to help configure navigation routing to login page
-    and generate the necessary code for a button click handler.
-    """
-    client = anthropic.Anthropic()
-    
-    message = client.messages.create(
-        model="claude-3-5-sonnet-20241022",
-        max_tokens=1024,
-        messages=[
-            {
-                "role": "user",
-                "content": """I need help setting up navigation routing to a login page. 
-                
-Please provide:
-1. A Python/Flask example of setting up a route to the login page
-2. A JavaScript example of a button click handler that navigates to the login page
-3. A React example showing navigation to login using react-router
-
-Format your response as a JSON object with keys: 'python_flask', 'javascript', 'react'"""
-            }
-        ]
-    )
-    
-    response_text = message.content[0].text
-    
-    print("Navigation Routing Configuration Examples:")
-    print("=" * 60)
-    print(response_text)
-    print("=" * 60)
-    
-    # Parse and structure the response
-    print("\nSummary of Navigation Setup Options:")
-    print("-" * 60)
-    
-    # Extract key points from the response
-    if "flask" in response_text.lower() or "python" in response_text.lower():
-        print("\n✓ Python/Flask backend routing configuration provided")
-    if "javascript" in response_text.lower() or "button" in response_text.lower():
-        print("✓ JavaScript button click handler configuration provided")
-    if "react" in response_text.lower() or "react-router" in response_text.lower():
-        print("✓ React navigation example provided")
-    
-    print("\nImplementation Steps:")
-    print("1. Set up the backend route handler for login page")
-    print("2. Configure frontend button click listener")
-    print("3. Integrate with application's routing system")
-    print("4. Test navigation flow")
-    
-    return response_text
-
-def create_sample_navigation_handler():
-    """
-    Create a simple sample navigation handler that demonstrates
-    the concept of routing to a login page.
-    """
-    
-    # Simple Python Flask example
-    flask_example = '''
-from flask import Flask, render_template, redirect, url_for
+from flask import Flask, render_template, request, redirect, url_for, session
+import os
 
 app = Flask(__name__)
+app.secret_key = os.environ.get('SECRET_KEY', 'dev-secret-key')
 
 @app.route('/')
-def home():
-    return render_template('home.html')
+def homepage():
+    return render_template('homepage.html')
 
-@app.route('/login')
+@app.route('/login', methods=['GET', 'POST'])
 def login():
+    if request.method == 'POST':
+        username = request.form.get('username')
+        password = request.form.get('password')
+        
+        if username and password:
+            session['username'] = username
+            return redirect(url_for('dashboard'))
+        else:
+            return render_template('login.html', error='Invalid credentials')
+    
     return render_template('login.html')
 
-# Button click handler (in HTML/JavaScript)
-# When button is clicked, it navigates to /login route
-'''
-    
-    # Simple JavaScript example
-    javascript_example = '''
-// Navigation button click handler
-document.getElementById('loginButton').addEventListener('click', function() {
-    // Navigate to login page using application routing
-    window.location.href = '/login';
-    // Or using history API
-    // window.history.pushState({}, '', '/login');
-    // If using a routing library, use its navigation method
-});
-'''
-    
-    # Simple React example
-    react_example = '''
-import { useNavigate } from 'react-router-dom';
+@app.route('/dashboard')
+def dashboard():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+    return render_template('dashboard.html', username=session['username'])
 
-function App() {
-    const navigate = useNavigate();
-    
-    const handleLoginClick = () => {
-        navigate('/login');
-    };
-    
-    return (
-        <button onClick={handleLoginClick}>
-            Go to Login
-        </button>
-    );
-}
-'''
-    
-    return {
-        'flask': flask_example,
-        'javascript': javascript_example,
-        'react': react_example
-    }
+@app.route('/logout')
+def logout():
+    session.clear()
+    return redirect(url_for('homepage'))
 
-def main():
-    print("Navigation Routing Configuration Assistant")
-    print("=" * 60)
-    print()
+if __name__ == '__main__':
+    os.makedirs('templates', exist_ok=True)
     
-    # Get configuration guidance from Claude
-    claude_response = setup_navigation_routing()
+    homepage_template = '''<!DOCTYPE html>
+<html>
+<head>
+    <title>Home</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        .container {
+            text-align: center;
+            background: white;
+            padding: 40px;
+            border-radius: 10px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 30px;
+        }
+        .login-button {
+            background-color: #667eea;
+            color: white;
+            padding: 12px 30px;
+            border: none;
+            border-radius: 5px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+            text-decoration: none;
+            display: inline-block;
+        }
+        .login-button:hover {
+            background-color: #764ba2;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Welcome to Our Application</h1>
+        <p>Please log in to continue</p>
+        <a href="{{ url_for('login') }}" class="login-button">Login</a>
+    </div>
+</body>
+</html>'''
     
-    print("\n\nSample Code Implementations:")
-    print("=" * 60)
-    
-    # Generate sample implementations
-    samples = create_sample_navigation_handler()
-    
-    print("\nPython Flask Example:")
-    print("-" * 40)
-    print(samples['flask'])
-    
-    print("\nJavaScript Example:")
-    print("-" *
+    login_template = '''<!DOCTYPE html>
+<html>
+<head>
+    <title>Login</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        .login-container {
+            background: white;
+            padding: 40px;
+            border-radius: 10px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            width: 100%;
+            max-width: 400px;
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            color: #555;
+            font-weight: bold;
+        }
+        input[type="text"],
+        input[type="password"] {
+            width

@@ -2,22 +2,89 @@
   "security_report": [
     {
       "filename": "task_1.py",
-      "risk_level": "low",
-      "findings": []
+      "risk_level": "medium",
+      "findings": [
+        {
+          "issue": "Incomplete method definition - _get_hover_styles() is missing function body",
+          "line": "78",
+          "fix": "Complete the method implementation with proper return statement and style definitions"
+        },
+        {
+          "issue": "Missing methods _get_disabled_styles() and _get_loading_styles() referenced in render() but not defined",
+          "line": "25, 26",
+          "fix": "Implement the missing _get_disabled_styles() and _get_loading_styles() methods"
+        },
+        {
+          "issue": "onclick callback parameter is accepted but never used in HTML rendering - potential logic gap",
+          "line": "9, 62",
+          "fix": "Either remove the unused onclick parameter or properly integrate it into the onclick_handler variable in the render method"
+        },
+        {
+          "issue": "Width validation regex allows arbitrary strings that may break CSS - insufficient validation",
+          "line": "18",
+          "fix": "Strengthen regex to ensure only valid CSS units and numerical values are accepted, preventing CSS injection"
+        }
+      ]
     },
     {
       "filename": "task_2.py",
       "risk_level": "low",
-      "findings": []
+      "findings": [
+        {
+          "issue": "API key exposure risk: anthropic.Anthropic() uses default credential chain which may load API key from environment variables without explicit validation",
+          "line": "66, 109",
+          "fix": "Add explicit check: api_key = os.getenv('ANTHROPIC_API_KEY'); if not api_key: raise ValueError('ANTHROPIC_API_KEY not set'). Consider using python-dotenv for secure credential management."
+        },
+        {
+          "issue": "Overly permissive filename validation: regex allows dots which could enable file extension attacks when combined with file operations",
+          "line": "6",
+          "fix": "Restrict filename pattern to exclude multiple dots or specific dangerous extensions: re.match(r'^[a-zA-Z0-9_-]+\\.[a-zA-Z0-9]{2,4}$', filename)"
+        },
+        {
+          "issue": "Missing exception handling for anthropic.APIError import/availability",
+          "line": "84",
+          "fix": "Add try-except for import anthropic at module level to handle missing dependency gracefully"
+        }
+      ]
     },
     {
       "filename": "task_3.py",
-      "risk_level": "low",
+      "risk_level": "high",
       "findings": [
         {
-          "issue": "Incomplete code - file appears to be truncated at the end",
-          "line": "103",
-          "fix": "Complete the file by closing all open strings and functions"
+          "issue": "Hardcoded secret key exposed in source code",
+          "line": "11",
+          "fix": "Move SECRET_KEY to environment variables: app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY')"
+        },
+        {
+          "issue": "HTML injection vulnerability - error_message not escaped in template",
+          "line": "95",
+          "fix": "Use render_template with Jinja2 auto-escaping or escape error_message with markupsafe.escape()"
+        },
+        {
+          "issue": "Inline HTML strings instead of templates - difficult to prevent XSS",
+          "line": "27-54, 70-95+",
+          "fix": "Use render_template() with separate .html files instead of string templates"
+        },
+        {
+          "issue": "Missing input validation for password field",
+          "line": "86",
+          "fix": "Apply validate_input() function to password as well, or use stronger validation"
+        },
+        {
+          "issue": "Incomplete HTML response - truncated at line 95",
+          "line": "95",
+          "fix": "Complete the HTML template or use render_template() to serve complete templates"
+        },
+        {
+          "issue": "No rate limiting on login endpoint - vulnerable to brute force attacks",
+          "line": "72",
+          "fix": "Implement rate limiting using flask-limiter or similar library"
+        },
+        {
+          "issue": "No password complexity validation",
+          "line": "86",
+          "fix": "Add password strength validators (uppercase, lowercase, numbers, special chars)"
         }
       ]
     }

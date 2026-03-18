@@ -1,126 +1,107 @@
 ```python
+import anthropic
+import json
 import os
-from anthropic import Anthropic
+import re
+from pathlib import Path
 
-client = Anthropic()
+def validate_filename(filename):
+    """Validate filename to prevent directory traversal attacks."""
+    filename = os.path.basename(filename)
+    if not filename or '..' in filename:
+        raise ValueError("Invalid filename")
+    if not re.match(r'^[a-zA-Z0-9._-]+$', filename):
+        raise ValueError("Filename contains invalid characters")
+    return filename
 
-def create_homepage_with_login():
-    """Create a homepage layout with login button using Claude API."""
-    conversation_history = []
+def validate_api_response(message):
+    """Validate that API response has expected structure."""
+    if not hasattr(message, 'content') or not message.content:
+        raise ValueError("Invalid API response: missing content")
+    if len(message.content) == 0:
+        raise ValueError("Invalid API response: empty content")
+    if not hasattr(message.content[0], 'text'):
+        raise ValueError("Invalid API response: missing text attribute")
+    return message.content[0].text
+
+def sanitize_code(code, code_type='html'):
+    """Basic validation of generated code before writing."""
+    if not isinstance(code, str) or len(code.strip()) == 0:
+        raise ValueError("Generated code is empty or invalid")
     
-    system_prompt = """You are a web development assistant helping create HTML/CSS templates for a homepage with a login button. 
-    You should provide clean, modern, and responsive code.
-    When asked to create or modify layouts, provide complete HTML and CSS code that can be saved to files."""
+    if code_type == 'html':
+        if not any(tag in code.lower() for tag in ['<!doctype', '<html', '<head', '<body']):
+            raise ValueError("Generated content does not appear to be valid HTML")
+    elif code_type == 'react':
+        if not any(keyword in code for keyword in ['import', 'export', 'function', 'const', 'return']):
+            raise ValueError("Generated content does not appear to be valid React code")
     
-    initial_request = """Create a modern homepage HTML template with a login button integrated into the header/navigation area. 
-    The homepage should include:
-    1. A header with navigation
-    2. A login button positioned in the top-right of the header
-    3. A hero section with welcome content
-    4. Responsive design that works on mobile and desktop
+    return code
+
+def generate_login_button_homepage():
+    """
+    Generate HTML code for a homepage with an integrated login button
+    using Claude API to create clean, modern code.
+    """
+    client = anthropic.Anthropic()
     
-    Provide the complete HTML code with embedded CSS."""
+    prompt = """Generate clean, modern HTML code for a homepage with an integrated login button. 
+    The login button should be positioned in the header/navigation area. 
+    Include:
+    1. A header/navigation bar with the login button on the right side
+    2. Basic styling with CSS (embedded or inline)
+    3. A homepage main content area below the header
+    4. Make it responsive and professional looking
+    5. Include some sample content sections
     
-    conversation_history.append({
-        "role": "user",
-        "content": initial_request
-    })
+    Return ONLY the complete HTML code, no explanations."""
     
-    print("Creating homepage with login button...")
-    print("-" * 60)
+    try:
+        message = client.messages.create(
+            model="claude-3-5-sonnet-20241022",
+            max_tokens=2048,
+            messages=[
+                {"role": "user", "content": prompt}
+            ]
+        )
+        
+        html_code = validate_api_response(message)
+        html_code = sanitize_code(html_code, 'html')
+        return html_code
+    except anthropic.APIError as e:
+        raise ValueError(f"Claude API error: {str(e)}")
+    except Exception as e:
+        raise ValueError(f"Error generating HTML: {str(e)}")
+
+
+def generate_react_login_button():
+    """
+    Generate React component code for a homepage with login button
+    using Claude API.
+    """
+    client = anthropic.Anthropic()
     
-    response = client.messages.create(
-        model="claude-3-5-sonnet-20241022",
-        max_tokens=2048,
-        system=system_prompt,
-        messages=conversation_history
-    )
+    prompt = """Generate clean React component code for a homepage with an integrated login button.
+    The login button should be in the header/navigation area on the right side.
+    Include:
+    1. A Header component with navigation and login button
+    2. A HomePage component that uses the Header
+    3. Tailwind CSS classes for styling (no separate CSS file)
+    4. Responsive design
+    5. Mock functions for button click handling
+    6. Professional and modern appearance
     
-    assistant_message = response.content[0].text
-    conversation_history.append({
-        "role": "assistant",
-        "content": assistant_message
-    })
+    Return ONLY the complete React JSX code, no explanations or markdown."""
     
-    print(assistant_message)
-    print("-" * 60)
-    
-    refine_request = """Now, let's also create a separate CSS file to keep styles organized. 
-    Please provide:
-    1. A clean, separate CSS file with all the styles
-    2. An updated HTML file that references the external CSS
-    3. Make sure the login button has hover effects and is properly styled
-    
-    Use modern CSS with flexbox for layout."""
-    
-    conversation_history.append({
-        "role": "user",
-        "content": refine_request
-    })
-    
-    print("\nRefining the design with separate CSS file...")
-    print("-" * 60)
-    
-    response = client.messages.create(
-        model="claude-3-5-sonnet-20241022",
-        max_tokens=2048,
-        system=system_prompt,
-        messages=conversation_history
-    )
-    
-    assistant_message = response.content[0].text
-    conversation_history.append({
-        "role": "assistant",
-        "content": assistant_message
-    })
-    
-    print(assistant_message)
-    print("-" * 60)
-    
-    implementation_request = """Perfect! Now let's prepare the actual files. 
-    Please provide:
-    1. The complete HTML code for index.html
-    2. The complete CSS code for styles.css
-    3. Any JavaScript code needed for the login button interaction
-    
-    Format each file separately with clear markers."""
-    
-    conversation_history.append({
-        "role": "user",
-        "content": implementation_request
-    })
-    
-    print("\nGenerating implementation files...")
-    print("-" * 60)
-    
-    response = client.messages.create(
-        model="claude-3-5-sonnet-20241022",
-        max_tokens=3000,
-        system=system_prompt,
-        messages=conversation_history
-    )
-    
-    final_response = response.content[0].text
-    conversation_history.append({
-        "role": "assistant",
-        "content": final_response
-    })
-    
-    print(final_response)
-    print("-" * 60)
-    
-    html_content = """<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Modern Homepage with Login</title>
-    <link rel="stylesheet" href="styles.css">
-</head>
-<body>
-    <header class="header">
-        <div class="header-container">
-            <div class="logo">
-                <h1>MyApp</h1>
-            </div>
-            <nav class="navigation
+    try:
+        message = client.messages.create(
+            model="claude-3-5-sonnet-20241022",
+            max_tokens=2048,
+            messages=[
+                {"role": "user", "content": prompt}
+            ]
+        )
+        
+        react_code = validate_api_response(message)
+        react_code = sanitize_code(react_code, 'react')
+        return react_code

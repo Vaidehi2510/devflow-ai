@@ -1,91 +1,93 @@
 ```python
 import unittest
-from unittest.mock import patch, MagicMock, Mock
-import sys
-import json
+from unittest.mock import patch, MagicMock
+from flask import Flask
+from task_3 import app, LoginForm, validate_input
 
 
-class TestSetupNavigationRouting(unittest.TestCase):
-    """Test cases for setup_navigation_routing function"""
+class TestValidateInput(unittest.TestCase):
+    """Test cases for the validate_input function."""
+    
+    def test_validate_input_valid_username(self):
+        """Test validation with valid username format."""
+        self.assertTrue(validate_input('user123', 'username'))
+        self.assertTrue(validate_input('user_name', 'username'))
+        self.assertTrue(validate_input('user.name', 'username'))
+        self.assertTrue(validate_input('user-name', 'username'))
+        self.assertTrue(validate_input('User123', 'username'))
+    
+    def test_validate_input_invalid_username(self):
+        """Test validation with invalid username format."""
+        self.assertFalse(validate_input('user@name', 'username'))
+        self.assertFalse(validate_input('user name', 'username'))
+        self.assertFalse(validate_input('user#name', 'username'))
+        self.assertFalse(validate_input('user$name', 'username'))
+        self.assertFalse(validate_input('user!name', 'username'))
+    
+    def test_validate_input_default_field_type(self):
+        """Test validation with default field type."""
+        self.assertTrue(validate_input('user123'))
+    
+    def test_validate_input_empty_string(self):
+        """Test validation with empty string."""
+        self.assertTrue(validate_input('', 'username'))
+    
+    def test_validate_input_special_characters(self):
+        """Test validation rejects special characters."""
+        self.assertFalse(validate_input('user<name>', 'username'))
+        self.assertFalse(validate_input('user&name', 'username'))
+        self.assertFalse(validate_input('user*name', 'username'))
 
-    @patch('anthropic.Anthropic')
-    def test_setup_navigation_routing_calls_claude_api(self, mock_anthropic):
-        """Test that setup_navigation_routing calls Claude API with correct parameters"""
-        # Import here to avoid issues if anthropic is not installed
-        from task_3 import setup_navigation_routing
-        
-        # Setup mock
-        mock_client = MagicMock()
-        mock_anthropic.return_value = mock_client
-        mock_message = MagicMock()
-        mock_message.content = [MagicMock(text="Test response with flask, javascript, and react")]
-        mock_client.messages.create.return_value = mock_message
-        
-        # Call function
-        result = setup_navigation_routing()
-        
-        # Assertions
-        mock_anthropic.assert_called_once()
-        mock_client.messages.create.assert_called_once()
-        call_kwargs = mock_client.messages.create.call_args[1]
-        self.assertEqual(call_kwargs['model'], "claude-3-5-sonnet-20241022")
-        self.assertEqual(call_kwargs['max_tokens'], 1024)
-        self.assertIn('messages', call_kwargs)
-        
-    @patch('anthropic.Anthropic')
-    def test_setup_navigation_routing_returns_response_text(self, mock_anthropic):
-        """Test that setup_navigation_routing returns the response text"""
-        from task_3 import setup_navigation_routing
-        
-        mock_client = MagicMock()
-        mock_anthropic.return_value = mock_client
-        expected_response = "Sample navigation configuration"
-        mock_message = MagicMock()
-        mock_message.content = [MagicMock(text=expected_response)]
-        mock_client.messages.create.return_value = mock_message
-        
-        result = setup_navigation_routing()
-        
-        self.assertEqual(result, expected_response)
 
-    @patch('anthropic.Anthropic')
-    def test_setup_navigation_routing_handles_response_content(self, mock_anthropic):
-        """Test that setup_navigation_routing correctly accesses message content"""
-        from task_3 import setup_navigation_routing
-        
-        mock_client = MagicMock()
-        mock_anthropic.return_value = mock_client
-        mock_message = MagicMock()
-        mock_message.content = [MagicMock(text="Test content")]
-        mock_client.messages.create.return_value = mock_message
-        
-        # Should not raise an exception
-        result = setup_navigation_routing()
-        self.assertIsNotNone(result)
+class TestHomeRoute(unittest.TestCase):
+    """Test cases for the home route."""
+    
+    def setUp(self):
+        """Set up test client."""
+        self.app = app
+        self.app.config['TESTING'] = True
+        self.client = self.app.test_client()
+    
+    def test_home_route_returns_200(self):
+        """Test that home route returns 200 status code."""
+        response = self.client.get('/')
+        self.assertEqual(response.status_code, 200)
+    
+    def test_home_route_contains_welcome_text(self):
+        """Test that home page contains welcome text."""
+        response = self.client.get('/')
+        self.assertIn(b'Welcome to Our Application', response.data)
+    
+    def test_home_route_contains_login_button(self):
+        """Test that home page contains login button."""
+        response = self.client.get('/')
+        self.assertIn(b'Go to Login', response.data)
+    
+    def test_home_route_contains_navigation_script(self):
+        """Test that home page contains navigation script."""
+        response = self.client.get('/')
+        self.assertIn(b'navigateToLogin', response.data)
+    
+    def test_home_route_html_structure(self):
+        """Test that home page has proper HTML structure."""
+        response = self.client.get('/')
+        self.assertIn(b'<!DOCTYPE html>', response.data)
+        self.assertIn(b'</html>', response.data)
 
-    @patch('anthropic.Anthropic')
-    @patch('builtins.print')
-    def test_setup_navigation_routing_prints_response(self, mock_print, mock_anthropic):
-        """Test that setup_navigation_routing prints the response"""
-        from task_3 import setup_navigation_routing
-        
-        mock_client = MagicMock()
-        mock_anthropic.return_value = mock_client
-        mock_message = MagicMock()
-        response_text = "Navigation Routing Configuration"
-        mock_message.content = [MagicMock(text=response_text)]
-        mock_client.messages.create.return_value = mock_message
-        
-        setup_navigation_routing()
-        
-        # Check that print was called
-        self.assertGreater(mock_print.call_count, 0)
 
-    @patch('anthropic.Anthropic')
-    @patch('builtins.print')
-    def test_setup_navigation_routing_detects_flask_in_response(self, mock_print, mock_anthropic):
-        """Test that setup_navigation_routing detects flask in response"""
-        from task_3 import setup_navigation_routing
-        
-        mock_client = MagicMock()
-        mock_anthropic.return_value = mock_client
+class TestLoginRoute(unittest.TestCase):
+    """Test cases for the login route."""
+    
+    def setUp(self):
+        """Set up test client."""
+        self.app = app
+        self.app.config['TESTING'] = True
+        self.app.config['WTF_CSRF_ENABLED'] = False
+        self.client = self.app.test_client()
+    
+    def test_login_route_get_returns_200(self):
+        """Test that login route GET returns 200 status code."""
+        response = self.client.get('/login')
+        self.assertEqual(response.status_code, 200)
+    
+    def test_login_route_get

@@ -1,92 +1,104 @@
 ```python
 import unittest
-from unittest.mock import patch, MagicMock, call
-import sys
-from io import StringIO
-from anthropic import Anthropic
+from unittest.mock import patch, MagicMock
+import anthropic
+from task_2 import (
+    validate_filename,
+    validate_api_response,
+    sanitize_code,
+    generate_login_button_homepage,
+    generate_react_login_button
+)
 
-# Import the function to test
-from task_2 import create_homepage_with_login
+
+class TestValidateFilename(unittest.TestCase):
+    """Test cases for validate_filename function."""
+    
+    def test_valid_filename(self):
+        """Test with valid filenames."""
+        result = validate_filename("test.txt")
+        self.assertEqual(result, "test.txt")
+    
+    def test_valid_filename_with_dashes(self):
+        """Test with valid filename containing dashes."""
+        result = validate_filename("my-file-name.txt")
+        self.assertEqual(result, "my-file-name.txt")
+    
+    def test_valid_filename_with_underscores(self):
+        """Test with valid filename containing underscores."""
+        result = validate_filename("my_file_name.txt")
+        self.assertEqual(result, "my_file_name.txt")
+    
+    def test_directory_traversal_protection(self):
+        """Test that directory traversal is prevented."""
+        with self.assertRaises(ValueError) as context:
+            validate_filename("../../../etc/passwd")
+        self.assertIn("Invalid filename", str(context.exception))
+    
+    def test_dots_in_path(self):
+        """Test that .. in filename is rejected."""
+        with self.assertRaises(ValueError):
+            validate_filename("file..txt")
+    
+    def test_absolute_path_stripped(self):
+        """Test that absolute paths are stripped to basename."""
+        result = validate_filename("/path/to/file.txt")
+        self.assertEqual(result, "file.txt")
+    
+    def test_empty_filename(self):
+        """Test that empty filename is rejected."""
+        with self.assertRaises(ValueError):
+            validate_filename("")
+    
+    def test_invalid_characters(self):
+        """Test that filenames with invalid characters are rejected."""
+        with self.assertRaises(ValueError):
+            validate_filename("file@name.txt")
+    
+    def test_invalid_characters_spaces(self):
+        """Test that filenames with spaces are rejected."""
+        with self.assertRaises(ValueError):
+            validate_filename("file name.txt")
+    
+    def test_special_characters(self):
+        """Test that filenames with special characters are rejected."""
+        with self.assertRaises(ValueError):
+            validate_filename("file<name>.txt")
 
 
-class TestCreateHomepageWithLogin(unittest.TestCase):
-    """Test cases for the create_homepage_with_login function."""
+class TestValidateApiResponse(unittest.TestCase):
+    """Test cases for validate_api_response function."""
     
-    @patch('task_2.client')
-    def test_function_exists(self, mock_client):
-        """Test that the function can be called without errors."""
-        mock_response = MagicMock()
-        mock_response.content = [MagicMock(text="Test response")]
-        mock_client.messages.create.return_value = mock_response
+    def test_valid_response(self):
+        """Test with valid API response."""
+        mock_message = MagicMock()
+        mock_content = MagicMock()
+        mock_content.text = "Sample text content"
+        mock_message.content = [mock_content]
         
-        # Should not raise an exception
-        try:
-            create_homepage_with_login()
-        except Exception as e:
-            self.fail(f"Function raised {type(e).__name__} unexpectedly!")
+        result = validate_api_response(mock_message)
+        self.assertEqual(result, "Sample text content")
     
-    @patch('task_2.client')
-    def test_client_create_messages_called(self, mock_client):
-        """Test that client.messages.create is called."""
-        mock_response = MagicMock()
-        mock_response.content = [MagicMock(text="Test response")]
-        mock_client.messages.create.return_value = mock_response
-        
-        create_homepage_with_login()
-        
-        # Should be called 3 times (one for each turn)
-        self.assertEqual(mock_client.messages.create.call_count, 3)
+    def test_missing_content_attribute(self):
+        """Test response missing content attribute."""
+        mock_message = MagicMock(spec=[])
+        with self.assertRaises(ValueError) as context:
+            validate_api_response(mock_message)
+        self.assertIn("missing content", str(context.exception))
     
-    @patch('task_2.client')
-    def test_correct_model_used(self, mock_client):
-        """Test that the correct Claude model is specified."""
-        mock_response = MagicMock()
-        mock_response.content = [MagicMock(text="Test response")]
-        mock_client.messages.create.return_value = mock_response
-        
-        create_homepage_with_login()
-        
-        # Check all calls used the correct model
-        for call_args in mock_client.messages.create.call_args_list:
-            self.assertEqual(call_args[1]['model'], "claude-3-5-sonnet-20241022")
+    def test_empty_content_list(self):
+        """Test response with empty content list."""
+        mock_message = MagicMock()
+        mock_message.content = []
+        with self.assertRaises(ValueError) as context:
+            validate_api_response(mock_message)
+        self.assertIn("empty content", str(context.exception))
     
-    @patch('task_2.client')
-    def test_max_tokens_specified(self, mock_client):
-        """Test that max_tokens parameter is set."""
-        mock_response = MagicMock()
-        mock_response.content = [MagicMock(text="Test response")]
-        mock_client.messages.create.return_value = mock_response
-        
-        create_homepage_with_login()
-        
-        # Check that max_tokens is specified in calls
-        calls = mock_client.messages.create.call_args_list
-        self.assertIn('max_tokens', calls[0][1])
-        self.assertIn('max_tokens', calls[1][1])
-        self.assertIn('max_tokens', calls[2][1])
-    
-    @patch('task_2.client')
-    def test_system_prompt_provided(self, mock_client):
-        """Test that system prompt is provided to API."""
-        mock_response = MagicMock()
-        mock_response.content = [MagicMock(text="Test response")]
-        mock_client.messages.create.return_value = mock_response
-        
-        create_homepage_with_login()
-        
-        # Check that system prompt is in all calls
-        for call_args in mock_client.messages.create.call_args_list:
-            self.assertIn('system', call_args[1])
-            self.assertIsNotNone(call_args[1]['system'])
-    
-    @patch('task_2.client')
-    def test_messages_history_maintained(self, mock_client):
-        """Test that conversation history is maintained across calls."""
-        mock_response = MagicMock()
-        mock_response.content = [MagicMock(text="Test response")]
-        mock_client.messages.create.return_value = mock_response
-        
-        create_homepage_with_login()
-        
-        # Get the messages from each call
-        call1_messages = mock_client.messages.create
+    def test_missing_text_attribute(self):
+        """Test content missing text attribute."""
+        mock_message = MagicMock()
+        mock_content = MagicMock(spec=[])
+        mock_message.content = [mock_content]
+        with self.assertRaises(ValueError) as context:
+            validate_api_response(mock_message)
+        self.assertIn("missing text attribute

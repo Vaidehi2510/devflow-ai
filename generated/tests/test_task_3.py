@@ -1,93 +1,87 @@
 ```python
 import unittest
-from unittest.mock import patch, MagicMock
-from flask import Flask
-from task_3 import app, LoginForm, validate_input
+from unittest.mock import patch, MagicMock, Mock
+import anthropic
+from task_3 import configure_login_button_routing
 
 
-class TestValidateInput(unittest.TestCase):
-    """Test cases for the validate_input function."""
+class TestConfigureLoginButtonRouting(unittest.TestCase):
+    """Test suite for configure_login_button_routing function"""
     
-    def test_validate_input_valid_username(self):
-        """Test validation with valid username format."""
-        self.assertTrue(validate_input('user123', 'username'))
-        self.assertTrue(validate_input('user_name', 'username'))
-        self.assertTrue(validate_input('user.name', 'username'))
-        self.assertTrue(validate_input('user-name', 'username'))
-        self.assertTrue(validate_input('User123', 'username'))
+    @patch('task_3.anthropic.Anthropic')
+    @patch('builtins.print')
+    def test_function_calls_anthropic_api(self, mock_print, mock_anthropic_class):
+        """Test that the function creates an Anthropic client and calls the API"""
+        mock_client = MagicMock()
+        mock_anthropic_class.return_value = mock_client
+        
+        mock_message = MagicMock()
+        mock_message.content = [MagicMock(text="Test response")]
+        mock_client.messages.create.return_value = mock_message
+        
+        configure_login_button_routing()
+        
+        mock_anthropic_class.assert_called_once()
+        mock_client.messages.create.assert_called_once()
     
-    def test_validate_input_invalid_username(self):
-        """Test validation with invalid username format."""
-        self.assertFalse(validate_input('user@name', 'username'))
-        self.assertFalse(validate_input('user name', 'username'))
-        self.assertFalse(validate_input('user#name', 'username'))
-        self.assertFalse(validate_input('user$name', 'username'))
-        self.assertFalse(validate_input('user!name', 'username'))
+    @patch('task_3.anthropic.Anthropic')
+    @patch('builtins.print')
+    def test_correct_model_used(self, mock_print, mock_anthropic_class):
+        """Test that the correct Claude model is specified"""
+        mock_client = MagicMock()
+        mock_anthropic_class.return_value = mock_client
+        
+        mock_message = MagicMock()
+        mock_message.content = [MagicMock(text="Test response")]
+        mock_client.messages.create.return_value = mock_message
+        
+        configure_login_button_routing()
+        
+        call_kwargs = mock_client.messages.create.call_args[1]
+        self.assertEqual(call_kwargs['model'], 'claude-3-5-sonnet-20241022')
     
-    def test_validate_input_default_field_type(self):
-        """Test validation with default field type."""
-        self.assertTrue(validate_input('user123'))
+    @patch('task_3.anthropic.Anthropic')
+    @patch('builtins.print')
+    def test_max_tokens_set(self, mock_print, mock_anthropic_class):
+        """Test that max_tokens parameter is set"""
+        mock_client = MagicMock()
+        mock_anthropic_class.return_value = mock_client
+        
+        mock_message = MagicMock()
+        mock_message.content = [MagicMock(text="Test response")]
+        mock_client.messages.create.return_value = mock_message
+        
+        configure_login_button_routing()
+        
+        call_kwargs = mock_client.messages.create.call_args[1]
+        self.assertEqual(call_kwargs['max_tokens'], 2048)
     
-    def test_validate_input_empty_string(self):
-        """Test validation with empty string."""
-        self.assertTrue(validate_input('', 'username'))
+    @patch('task_3.anthropic.Anthropic')
+    @patch('builtins.print')
+    def test_prompt_contains_login_configuration(self, mock_print, mock_anthropic_class):
+        """Test that the prompt mentions login button routing"""
+        mock_client = MagicMock()
+        mock_anthropic_class.return_value = mock_client
+        
+        mock_message = MagicMock()
+        mock_message.content = [MagicMock(text="Test response")]
+        mock_client.messages.create.return_value = mock_message
+        
+        configure_login_button_routing()
+        
+        call_kwargs = mock_client.messages.create.call_args[1]
+        messages = call_kwargs['messages']
+        prompt_text = messages[0]['content']
+        
+        self.assertIn('login', prompt_text.lower())
+        self.assertIn('routing', prompt_text.lower())
     
-    def test_validate_input_special_characters(self):
-        """Test validation rejects special characters."""
-        self.assertFalse(validate_input('user<name>', 'username'))
-        self.assertFalse(validate_input('user&name', 'username'))
-        self.assertFalse(validate_input('user*name', 'username'))
-
-
-class TestHomeRoute(unittest.TestCase):
-    """Test cases for the home route."""
-    
-    def setUp(self):
-        """Set up test client."""
-        self.app = app
-        self.app.config['TESTING'] = True
-        self.client = self.app.test_client()
-    
-    def test_home_route_returns_200(self):
-        """Test that home route returns 200 status code."""
-        response = self.client.get('/')
-        self.assertEqual(response.status_code, 200)
-    
-    def test_home_route_contains_welcome_text(self):
-        """Test that home page contains welcome text."""
-        response = self.client.get('/')
-        self.assertIn(b'Welcome to Our Application', response.data)
-    
-    def test_home_route_contains_login_button(self):
-        """Test that home page contains login button."""
-        response = self.client.get('/')
-        self.assertIn(b'Go to Login', response.data)
-    
-    def test_home_route_contains_navigation_script(self):
-        """Test that home page contains navigation script."""
-        response = self.client.get('/')
-        self.assertIn(b'navigateToLogin', response.data)
-    
-    def test_home_route_html_structure(self):
-        """Test that home page has proper HTML structure."""
-        response = self.client.get('/')
-        self.assertIn(b'<!DOCTYPE html>', response.data)
-        self.assertIn(b'</html>', response.data)
-
-
-class TestLoginRoute(unittest.TestCase):
-    """Test cases for the login route."""
-    
-    def setUp(self):
-        """Set up test client."""
-        self.app = app
-        self.app.config['TESTING'] = True
-        self.app.config['WTF_CSRF_ENABLED'] = False
-        self.client = self.app.test_client()
-    
-    def test_login_route_get_returns_200(self):
-        """Test that login route GET returns 200 status code."""
-        response = self.client.get('/login')
-        self.assertEqual(response.status_code, 200)
-    
-    def test_login_route_get
+    @patch('task_3.anthropic.Anthropic')
+    @patch('builtins.print')
+    def test_user_role_in_message(self, mock_print, mock_anthropic_class):
+        """Test that message has correct user role"""
+        mock_client = MagicMock()
+        mock_anthropic_class.return_value = mock_client
+        
+        mock_message = MagicMock()
+        mock_message.content = [MagicMock(

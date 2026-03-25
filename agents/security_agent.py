@@ -2,6 +2,7 @@ import anthropic
 import json
 import os
 from dotenv import load_dotenv
+from agents.cost_tracker import track
 
 load_dotenv()
 
@@ -30,6 +31,8 @@ Format: {"filename": "example.py", "risk_level": "low|medium|high", "findings": 
                 }
             ]
         )
+
+        track(message.usage.input_tokens, message.usage.output_tokens)
 
         raw = message.content[0].text.strip()
         raw = raw.removeprefix("```json").removeprefix("```").removesuffix("```").strip()

@@ -1,7 +1,7 @@
 from flask import Flask, request, jsonify, Response, send_file
+import json
 import os
 import time
-import json
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -9,14 +9,23 @@ load_dotenv()
 app = Flask(__name__)
 WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "devflow-secret-123")
 
+
 @app.route("/")
 def dashboard():
     return send_file("dashboard.html")
+
+
+@app.route("/history")
+def history():
+    from agents.history_tracker import load_history
+    return jsonify(load_history())
+
 
 @app.route("/run", methods=["POST"])
 def run():
     data = request.json
     issue_title = data.get("issue_title", "")
+    language = data.get("language", "python")
 
     def stream():
         import sys
@@ -27,8 +36,11 @@ def run():
         from agents.security_agent import scan_for_vulnerabilities, save_security_report
         from agents.remediation_agent import remediate_vulnerabilities
         from agents.deploy_agent import deploy, post_pipeline_summary
+        from agents.cost_tracker import get_cost, reset
+        from agents.history_tracker import save_run
         from pipeline import get_highest_risk
 
+        reset()
         start = time.time()
 
         def send(event, **kwargs):
@@ -39,8 +51,8 @@ def run():
         plan = plan_issue(issue_title)
         yield send("plan_done", message=f"Created {len(plan['tasks'])} tasks", count=len(plan['tasks']))
 
-        yield send("code_start", message="Generating code...")
-        code_result = generate_code(plan["tasks"])
+        yield send("code_start", message=f"Generating {language} code...")
+        code_result = generate_code(plan["tasks"], language=language)
         saved_files = save_generated_files(code_result["files"])
         yield send("code_done", message=f"Generated {len(saved_files)} files", count=len(saved_files))
 
@@ -76,6 +88,7 @@ def run():
 
         if mr_url:
             mr_iid = mr_url.split("/")[-1]
+            cost_data = get_cost()
             post_pipeline_summary(mr_iid, {
                 "tasks": len(plan['tasks']),
                 "files": len(saved_files),
@@ -84,15 +97,20 @@ def run():
                 "remediated": remediated,
                 "duration": duration
             })
+            save_run(issue_title, language, len(saved_files), risk, mr_url, duration,
+                     cost_data["input_tokens"] + cost_data["output_tokens"])
 
-        yield send("deploy_done",
-            message=f"MR opened: {mr_url}",
-            mr_url=mr_url,
-            flagged=not auto_merge,
-            tasks=len(plan['tasks']),
-            files=len(saved_files),
-            duration=duration
-        )
+            yield send("deploy_done",
+                message=f"MR opened: {mr_url}",
+                mr_url=mr_url,
+                flagged=not auto_merge,
+                tasks=len(plan['tasks']),
+                files=len(saved_files),
+                duration=duration,
+                input_tokens=cost_data["input_tokens"],
+                output_tokens=cost_data["output_tokens"],
+                cost=cost_data["total_cost"]
+            )
 
     return Response(stream(), mimetype="text/event-stream")
 
@@ -102,12 +120,20 @@ def gitlab_webhook():
     signature = request.headers.get("X-Gitlab-Token", "")
     if signature != WEBHOOK_SECRET:
         return jsonify({"error": "Unauthorized"}), 401
+
     data = request.json
     if data.get("object_kind") != "issue":
         return jsonify({"message": "Not an issue event"}), 200
+
     issue = data.get("object_attributes", {})
     if issue.get("action") != "open":
         return jsonify({"message": "Not a new issue"}), 200
+
+    labels = [l.get("title", "") for l in data.get("labels", [])]
+    if "devflow" not in labels:
+        print(f"Skipping — no devflow label")
+        return jsonify({"message": "No devflow label — skipped"}), 200
+
     title = issue.get("title", "")
     description = issue.get("description", "")
     print(f"Webhook triggered: {title}")

@@ -2,21 +2,16 @@ import anthropic
 import json
 import os
 from dotenv import load_dotenv
+from agents.cost_tracker import track
 
 load_dotenv()
 
 client = anthropic.Anthropic()
 
 def remediate_vulnerabilities(saved_files: list, security_report: dict) -> list:
-    """
-    Takes vulnerable files and their security report.
-    Fixes only the flagged issues without changing core functionality.
-    Returns list of patched file paths.
-    """
-    # Build a lookup of findings per filename
     findings_map = {}
     for report in security_report["security_report"]:
-        if report["findings"]:  # only files with actual issues
+        if report["findings"]:
             findings_map[report["filename"]] = report["findings"]
 
     patched_files = []
@@ -24,7 +19,6 @@ def remediate_vulnerabilities(saved_files: list, security_report: dict) -> list:
     for filepath in saved_files:
         filename = os.path.basename(filepath)
 
-        # Skip files with no findings
         if filename not in findings_map:
             patched_files.append(filepath)
             continue
@@ -40,18 +34,19 @@ def remediate_vulnerabilities(saved_files: list, security_report: dict) -> list:
             max_tokens=1024,
             system="""You are a security remediation agent. Fix ONLY the security issues listed.
 Do not change what the code does — only patch the vulnerabilities.
-Return ONLY the fixed Python code. No markdown, no explanation, no code fences.""",
+Return ONLY the fixed code. No markdown, no explanation, no code fences.""",
             messages=[
                 {
                     "role": "user",
-                    "content": f"Fix these security issues in the code:\n\nISSUES:\n{findings_text}\n\nCODE:\n{original_code}"
+                    "content": f"Fix these security issues:\n\nISSUES:\n{findings_text}\n\nCODE:\n{original_code}"
                 }
             ]
         )
 
+        track(message.usage.input_tokens, message.usage.output_tokens)
+
         patched_code = message.content[0].text.strip()
 
-        # Save patched file back to same location
         with open(filepath, "w") as f:
             f.write(patched_code)
 
@@ -62,7 +57,6 @@ Return ONLY the fixed Python code. No markdown, no explanation, no code fences."
 
 
 if __name__ == "__main__":
-    # Simulate security report with findings
     test_report = {
         "security_report": [
             {

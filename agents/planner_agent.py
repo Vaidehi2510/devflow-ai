@@ -1,6 +1,7 @@
 import anthropic
 import json
 from dotenv import load_dotenv
+from agents.cost_tracker import track
 
 load_dotenv()
 
@@ -15,7 +16,7 @@ def plan_issue(issue_title: str, issue_description: str = "") -> dict:
         model="claude-haiku-4-5-20251001",
         max_tokens=512,
         system="""You are a software planning agent. Break the given GitLab issue into exactly 3 coding tasks.
-Respond in JSON only, no other text. No markdown, no code fences.
+Respond in JSON only, no markdown, no code fences.
 Format: {"tasks": [{"id": 1, "title": "...", "description": "..."}]}""",
         messages=[
             {
@@ -25,11 +26,13 @@ Format: {"tasks": [{"id": 1, "title": "...", "description": "..."}]}""",
         ]
     )
 
-    raw = message.content[0].text
-    print("RAW:", raw)
-    raw = raw.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+    track(message.usage.input_tokens, message.usage.output_tokens)
+
+    raw = message.content[0].text.strip()
+    raw = raw.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
     result = json.loads(raw)
     return result
+
 
 if __name__ == "__main__":
     test_result = plan_issue(

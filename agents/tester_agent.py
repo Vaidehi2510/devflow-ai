@@ -1,7 +1,7 @@
 import anthropic
-import json
 import os
 from dotenv import load_dotenv
+from agents.cost_tracker import track
 
 load_dotenv()
 
@@ -11,7 +11,6 @@ def generate_tests(saved_files: list) -> dict:
     results = []
 
     for filepath in saved_files:
-        # Read the code file from disk
         with open(filepath, "r") as f:
             code = f.read()
 
@@ -21,8 +20,8 @@ def generate_tests(saved_files: list) -> dict:
         message = client.messages.create(
             model="claude-haiku-4-5-20251001",
             max_tokens=1024,
-            system="""You are a software testing agent. Given code, write Python unit tests using unittest.
-Return ONLY the raw Python test code. No JSON, no markdown, no code fences. Just the Python code.""",
+            system="""You are a software testing agent. Given code, write unit tests.
+Return ONLY the raw test code. No JSON, no markdown, no code fences. Just the code.""",
             messages=[
                 {
                     "role": "user",
@@ -31,10 +30,11 @@ Return ONLY the raw Python test code. No JSON, no markdown, no code fences. Just
             ]
         )
 
-        raw_code = message.content[0].text.strip()
-        print("RAW:", raw_code[:100])  # print first 100 chars only
+        track(message.usage.input_tokens, message.usage.output_tokens)
 
-        # We build the dict ourselves — no JSON parsing needed
+        raw_code = message.content[0].text.strip()
+        print("RAW:", raw_code[:100])
+
         results.append({
             "filename": test_filename,
             "code": raw_code

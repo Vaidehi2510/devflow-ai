@@ -36,13 +36,17 @@
         .metric-label { font-size: 0.75rem; color: #8b949e; margin-top: 0.3rem; }
         .mr-link { margin-top: 1rem; padding: 0.75rem; background: #0d2137; border-radius: 6px; border: 1px solid #58a6ff; }
         .mr-link a { color: #58a6ff; text-decoration: none; font-size: 0.9rem; }
-        .issue-input { max-width: 700px; margin-bottom: 2rem; display: flex; gap: 1rem; }
-        .issue-input input { flex: 1; padding: 0.75rem 1rem; background: #161b22; border: 1px solid #30363d; border-radius: 6px; color: #c9d1d9; font-family: inherit; font-size: 0.9rem; }
+        .issue-input { max-width: 700px; margin-bottom: 2rem; display: flex; gap: 1rem; flex-wrap: wrap; }
+        .issue-input input { flex: 1; min-width: 200px; padding: 0.75rem 1rem; background: #161b22; border: 1px solid #30363d; border-radius: 6px; color: #c9d1d9; font-family: inherit; font-size: 0.9rem; }
         .issue-input input:focus { outline: none; border-color: #58a6ff; }
+        .issue-input select { padding: 0.75rem 1rem; background: #161b22; border: 1px solid #30363d; border-radius: 6px; color: #c9d1d9; font-family: inherit; font-size: 0.9rem; }
         .issue-input button { padding: 0.75rem 1.5rem; background: #238636; border: none; border-radius: 6px; color: white; cursor: pointer; font-family: inherit; font-size: 0.9rem; font-weight: bold; }
         .issue-input button:hover { background: #2ea043; }
         .issue-input button:disabled { background: #30363d; cursor: not-allowed; }
         .log { max-width: 700px; margin-top: 1rem; background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 1rem; font-size: 0.8rem; color: #8b949e; height: 120px; overflow-y: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+        th { text-align: left; padding: 0.5rem; color: #8b949e; border-bottom: 1px solid #30363d; }
+        td { padding: 0.5rem; border-bottom: 1px solid #21262d; }
     </style>
 </head>
 <body>
@@ -51,6 +55,11 @@
 
     <div class="issue-input">
         <input type="text" id="issueInput" placeholder="Enter GitLab issue title..." value="Add a login button to the homepage"/>
+        <select id="langSelect">
+            <option value="python">Python</option>
+            <option value="javascript">JavaScript</option>
+            <option value="go">Go</option>
+        </select>
         <button id="runBtn" onclick="runPipeline()">Run Pipeline</button>
     </div>
 
@@ -121,7 +130,42 @@
         </div>
     </div>
 
+    <div class="summary" id="cost-section" style="display:none;margin-top:1rem">
+        <h2>💰 Cost Breakdown</h2>
+        <div class="metrics">
+            <div class="metric">
+                <div class="metric-value" id="m-input-tokens">0</div>
+                <div class="metric-label">Input Tokens</div>
+            </div>
+            <div class="metric">
+                <div class="metric-value" id="m-output-tokens">0</div>
+                <div class="metric-label">Output Tokens</div>
+            </div>
+            <div class="metric">
+                <div class="metric-value" id="m-cost">$0</div>
+                <div class="metric-label">Estimated Cost</div>
+            </div>
+        </div>
+    </div>
+
     <div class="log" id="log"></div>
+
+    <div style="max-width:700px;margin-top:2rem">
+        <h2 style="color:#58a6ff;font-size:1rem;margin-bottom:1rem">📊 Pipeline History</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Time</th>
+                    <th>Issue</th>
+                    <th>Lang</th>
+                    <th>Risk</th>
+                    <th>Cost</th>
+                    <th>MR</th>
+                </tr>
+            </thead>
+            <tbody id="history-body"></tbody>
+        </table>
+    </div>
 
     <script>
         function log(msg) {
@@ -146,23 +190,46 @@
             badge.textContent = level.toUpperCase();
         }
 
+        async function loadHistory() {
+            try {
+                const res = await fetch('/history');
+                const data = await res.json();
+                const tbody = document.getElementById('history-body');
+                tbody.innerHTML = '';
+                data.reverse().forEach(run => {
+                    tbody.innerHTML += `
+                    <tr>
+                        <td style="color:#8b949e">${run.timestamp}</td>
+                        <td>${run.issue.substring(0,30)}</td>
+                        <td style="color:#58a6ff">${run.language}</td>
+                        <td><span class="badge ${run.risk}">${run.risk.toUpperCase()}</span></td>
+                        <td style="color:#3fb950">$${run.cost}</td>
+                        <td><a href="${run.mr_url}" target="_blank" style="color:#58a6ff">View MR</a></td>
+                    </tr>`;
+                });
+            } catch(e) {}
+        }
+
         async function runPipeline() {
             const issue = document.getElementById('issueInput').value;
+            const language = document.getElementById('langSelect').value;
             if (!issue) return;
 
             document.getElementById('runBtn').disabled = true;
             document.getElementById('summary').style.display = 'none';
+            document.getElementById('cost-section').style.display = 'none';
             document.getElementById('log').innerHTML = '';
 
             ['plan','code','test','security','remediate','deploy'].forEach(s => setStep(s, 'waiting', 'Waiting...'));
+            document.getElementById('risk-badge').style.display = 'none';
 
-            log(`Starting pipeline for: "${issue}"`);
+            log(`Starting pipeline for: "${issue}" (${language})`);
 
             try {
                 const response = await fetch('/run', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({issue_title: issue})
+                    body: JSON.stringify({issue_title: issue, language: language})
                 });
 
                 const reader = response.body.getReader();
@@ -174,8 +241,10 @@
                     const text = decoder.decode(value);
                     const lines = text.split('\n').filter(l => l.startsWith('data:'));
                     for (const line of lines) {
-                        const data = JSON.parse(line.replace('data:', '').trim());
-                        handleEvent(data);
+                        try {
+                            const data = JSON.parse(line.replace('data:', '').trim());
+                            handleEvent(data);
+                        } catch(e) {}
                     }
                 }
             } catch(e) {
@@ -190,13 +259,13 @@
             switch(data.event) {
                 case 'plan_start': setStep('plan', 'running', 'Breaking issue into tasks...'); break;
                 case 'plan_done': setStep('plan', 'done', `${data.count} tasks created`); break;
-                case 'code_start': setStep('code', 'running', 'Writing code for each task...'); break;
+                case 'code_start': setStep('code', 'running', 'Writing code...'); break;
                 case 'code_done': setStep('code', 'done', `${data.count} files generated`); break;
                 case 'test_start': setStep('test', 'running', 'Writing unit tests...'); break;
                 case 'test_done': setStep('test', 'done', `${data.count} test files written`); break;
                 case 'security_start': setStep('security', 'running', 'Scanning for vulnerabilities...'); break;
                 case 'security_done':
-                    setStep('security', 'done', `Scan complete`);
+                    setStep('security', 'done', 'Scan complete');
                     showRisk(data.risk);
                     break;
                 case 'remediate_start': setStep('remediate', 'running', 'Patching vulnerabilities...'); break;
@@ -213,9 +282,16 @@
                         document.getElementById('mr-link').style.display = 'block';
                         document.getElementById('mr-url').href = data.mr_url;
                     }
+                    document.getElementById('cost-section').style.display = 'block';
+                    document.getElementById('m-input-tokens').textContent = data.input_tokens;
+                    document.getElementById('m-output-tokens').textContent = data.output_tokens;
+                    document.getElementById('m-cost').textContent = '$' + data.cost;
+                    loadHistory();
                     break;
             }
         }
+
+        loadHistory();
     </script>
 </body>
 </html>

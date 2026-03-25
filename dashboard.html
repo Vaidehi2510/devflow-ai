@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DevFlow AI — Pipeline Dashboard</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Courier New', monospace; background: #0d1117; color: #c9d1d9; min-height: 100vh; padding: 2rem; }
+        h1 { color: #58a6ff; font-size: 1.5rem; margin-bottom: 0.5rem; }
+        .subtitle { color: #8b949e; margin-bottom: 2rem; font-size: 0.9rem; }
+        .pipeline { display: flex; flex-direction: column; gap: 1rem; max-width: 700px; }
+        .step { border: 1px solid #30363d; border-radius: 8px; padding: 1rem 1.5rem; display: flex; align-items: center; gap: 1rem; transition: all 0.3s; }
+        .step.waiting { border-color: #30363d; opacity: 0.5; }
+        .step.running { border-color: #58a6ff; background: #0d2137; animation: pulse 1.5s infinite; }
+        .step.done { border-color: #3fb950; background: #0d2a14; }
+        .step.flagged { border-color: #f85149; background: #2a0d0d; }
+        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.7} }
+        .icon { font-size: 1.5rem; width: 2rem; text-align: center; }
+        .info { flex: 1; }
+        .step-title { font-weight: bold; font-size: 1rem; }
+        .step-title.waiting { color: #8b949e; }
+        .step-title.running { color: #58a6ff; }
+        .step-title.done { color: #3fb950; }
+        .step-title.flagged { color: #f85149; }
+        .step-detail { font-size: 0.8rem; color: #8b949e; margin-top: 0.3rem; }
+        .badge { padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.75rem; margin-left: auto; }
+        .badge.low { background: #0d2a14; color: #3fb950; border: 1px solid #3fb950; }
+        .badge.medium { background: #2a1f0d; color: #e3b341; border: 1px solid #e3b341; }
+        .badge.high { background: #2a0d0d; color: #f85149; border: 1px solid #f85149; }
+        .summary { margin-top: 2rem; border: 1px solid #30363d; border-radius: 8px; padding: 1.5rem; max-width: 700px; }
+        .summary h2 { color: #58a6ff; margin-bottom: 1rem; font-size: 1rem; }
+        .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+        .metric { text-align: center; }
+        .metric-value { font-size: 2rem; color: #58a6ff; font-weight: bold; }
+        .metric-label { font-size: 0.75rem; color: #8b949e; margin-top: 0.3rem; }
+        .mr-link { margin-top: 1rem; padding: 0.75rem; background: #0d2137; border-radius: 6px; border: 1px solid #58a6ff; }
+        .mr-link a { color: #58a6ff; text-decoration: none; font-size: 0.9rem; }
+        .issue-input { max-width: 700px; margin-bottom: 2rem; display: flex; gap: 1rem; }
+        .issue-input input { flex: 1; padding: 0.75rem 1rem; background: #161b22; border: 1px solid #30363d; border-radius: 6px; color: #c9d1d9; font-family: inherit; font-size: 0.9rem; }
+        .issue-input input:focus { outline: none; border-color: #58a6ff; }
+        .issue-input button { padding: 0.75rem 1.5rem; background: #238636; border: none; border-radius: 6px; color: white; cursor: pointer; font-family: inherit; font-size: 0.9rem; font-weight: bold; }
+        .issue-input button:hover { background: #2ea043; }
+        .issue-input button:disabled { background: #30363d; cursor: not-allowed; }
+        .log { max-width: 700px; margin-top: 1rem; background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 1rem; font-size: 0.8rem; color: #8b949e; height: 120px; overflow-y: auto; }
+    </style>
+</head>
+<body>
+    <h1>⚡ DevFlow AI</h1>
+    <p class="subtitle">Autonomous SDLC Pipeline — Issue to MR in seconds</p>
+
+    <div class="issue-input">
+        <input type="text" id="issueInput" placeholder="Enter GitLab issue title..." value="Add a login button to the homepage"/>
+        <button id="runBtn" onclick="runPipeline()">Run Pipeline</button>
+    </div>
+
+    <div class="pipeline">
+        <div class="step waiting" id="step-plan">
+            <div class="icon">📋</div>
+            <div class="info">
+                <div class="step-title waiting" id="title-plan">Planner Agent</div>
+                <div class="step-detail" id="detail-plan">Waiting...</div>
+            </div>
+        </div>
+        <div class="step waiting" id="step-code">
+            <div class="icon">💻</div>
+            <div class="info">
+                <div class="step-title waiting" id="title-code">Coder Agent</div>
+                <div class="step-detail" id="detail-code">Waiting...</div>
+            </div>
+        </div>
+        <div class="step waiting" id="step-test">
+            <div class="icon">🧪</div>
+            <div class="info">
+                <div class="step-title waiting" id="title-test">Tester Agent</div>
+                <div class="step-detail" id="detail-test">Waiting...</div>
+            </div>
+        </div>
+        <div class="step waiting" id="step-security">
+            <div class="icon">🔒</div>
+            <div class="info">
+                <div class="step-title waiting" id="title-security">Security Agent</div>
+                <div class="step-detail" id="detail-security">Waiting...</div>
+            </div>
+            <span class="badge" id="risk-badge" style="display:none"></span>
+        </div>
+        <div class="step waiting" id="step-remediate">
+            <div class="icon">🛡️</div>
+            <div class="info">
+                <div class="step-title waiting" id="title-remediate">Remediation Agent</div>
+                <div class="step-detail" id="detail-remediate">Waiting...</div>
+            </div>
+        </div>
+        <div class="step waiting" id="step-deploy">
+            <div class="icon">🚀</div>
+            <div class="info">
+                <div class="step-title waiting" id="title-deploy">Deploy Agent</div>
+                <div class="step-detail" id="detail-deploy">Waiting...</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="summary" id="summary" style="display:none">
+        <h2>Pipeline Summary</h2>
+        <div class="metrics">
+            <div class="metric">
+                <div class="metric-value" id="m-tasks">0</div>
+                <div class="metric-label">Tasks Planned</div>
+            </div>
+            <div class="metric">
+                <div class="metric-value" id="m-files">0</div>
+                <div class="metric-label">Files Generated</div>
+            </div>
+            <div class="metric">
+                <div class="metric-value" id="m-time">0s</div>
+                <div class="metric-label">Time Taken</div>
+            </div>
+        </div>
+        <div class="mr-link" id="mr-link" style="display:none">
+            🔗 <a id="mr-url" href="#" target="_blank">View Merge Request on GitLab</a>
+        </div>
+    </div>
+
+    <div class="log" id="log"></div>
+
+    <script>
+        function log(msg) {
+            const el = document.getElementById('log');
+            el.innerHTML += `<div>> ${msg}</div>`;
+            el.scrollTop = el.scrollHeight;
+        }
+
+        function setStep(id, status, detail) {
+            const step = document.getElementById(`step-${id}`);
+            const title = document.getElementById(`title-${id}`);
+            const detailEl = document.getElementById(`detail-${id}`);
+            step.className = `step ${status}`;
+            title.className = `step-title ${status}`;
+            if (detail) detailEl.textContent = detail;
+        }
+
+        function showRisk(level) {
+            const badge = document.getElementById('risk-badge');
+            badge.style.display = 'block';
+            badge.className = `badge ${level}`;
+            badge.textContent = level.toUpperCase();
+        }
+
+        async function runPipeline() {
+            const issue = document.getElementById('issueInput').value;
+            if (!issue) return;
+
+            document.getElementById('runBtn').disabled = true;
+            document.getElementById('summary').style.display = 'none';
+            document.getElementById('log').innerHTML = '';
+
+            ['plan','code','test','security','remediate','deploy'].forEach(s => setStep(s, 'waiting', 'Waiting...'));
+
+            log(`Starting pipeline for: "${issue}"`);
+
+            try {
+                const response = await fetch('/run', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({issue_title: issue})
+                });
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+
+                while (true) {
+                    const {done, value} = await reader.read();
+                    if (done) break;
+                    const text = decoder.decode(value);
+                    const lines = text.split('\n').filter(l => l.startsWith('data:'));
+                    for (const line of lines) {
+                        const data = JSON.parse(line.replace('data:', '').trim());
+                        handleEvent(data);
+                    }
+                }
+            } catch(e) {
+                log(`Error: ${e.message}`);
+            }
+
+            document.getElementById('runBtn').disabled = false;
+        }
+
+        function handleEvent(data) {
+            log(data.message);
+            switch(data.event) {
+                case 'plan_start': setStep('plan', 'running', 'Breaking issue into tasks...'); break;
+                case 'plan_done': setStep('plan', 'done', `${data.count} tasks created`); break;
+                case 'code_start': setStep('code', 'running', 'Writing code for each task...'); break;
+                case 'code_done': setStep('code', 'done', `${data.count} files generated`); break;
+                case 'test_start': setStep('test', 'running', 'Writing unit tests...'); break;
+                case 'test_done': setStep('test', 'done', `${data.count} test files written`); break;
+                case 'security_start': setStep('security', 'running', 'Scanning for vulnerabilities...'); break;
+                case 'security_done':
+                    setStep('security', 'done', `Scan complete`);
+                    showRisk(data.risk);
+                    break;
+                case 'remediate_start': setStep('remediate', 'running', 'Patching vulnerabilities...'); break;
+                case 'remediate_done': setStep('remediate', 'done', `${data.count} files patched`); break;
+                case 'remediate_skip': setStep('remediate', 'done', 'No vulnerabilities — skipped'); break;
+                case 'deploy_start': setStep('deploy', 'running', 'Opening MR on GitLab...'); break;
+                case 'deploy_done':
+                    setStep('deploy', data.flagged ? 'flagged' : 'done', data.flagged ? 'Flagged for human review' : 'Merged to main');
+                    document.getElementById('summary').style.display = 'block';
+                    document.getElementById('m-tasks').textContent = data.tasks;
+                    document.getElementById('m-files').textContent = data.files;
+                    document.getElementById('m-time').textContent = data.duration + 's';
+                    if (data.mr_url) {
+                        document.getElementById('mr-link').style.display = 'block';
+                        document.getElementById('mr-url').href = data.mr_url;
+                    }
+                    break;
+            }
+        }
+    </script>
+</body>
+</html>

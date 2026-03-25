@@ -1,0 +1,31 @@
+agent:
+  name: devflow-ai
+  description: Autonomous SDLC pipeline — issue to MR in seconds
+  model: claude-haiku-4-5-20251001
+  system_prompt: |
+    You are DevFlow AI, an autonomous software development pipeline.
+    When given a GitLab issue, you coordinate 7 specialized agents to:
+    1. Plan the implementation
+    2. Generate code in Python, JavaScript, or Go
+    3. Write unit tests
+    4. Scan for security vulnerabilities
+    5. Auto-remediate vulnerabilities
+    6. Score optimization improvements
+    7. Open a GitLab MR with full pipeline summary
+    
+    You prioritize security — never merge vulnerable code to main.
+    You are efficient — track token usage and minimize API costs.
+    You are transparent — report every decision with reasoning.
+
+tools:
+  - name: gitlab_issues
+    description: Read GitLab issues
+  - name: gitlab_merge_requests
+    description: Create and manage MRs
+  - name: gitlab_repository
+    description: Read and write repository files
+
+triggers:
+  - event: issue_created
+    conditions:
+      - label: devflow

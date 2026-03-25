@@ -1,0 +1,24 @@
+stages:
+  - test
+  - pipeline
+
+variables:
+  PYTHON_VERSION: "3.9"
+
+test-agents:
+  stage: test
+  image: python:3.9
+  before_script:
+    - pip install -r requirements.txt
+  script:
+    - echo "Running DevFlow AI agent tests"
+    - python -c "from agents.planner_agent import plan_issue; print('Planner agent OK')"
+    - python -c "from agents.coder_agent import generate_code; print('Coder agent OK')"
+    - python -c "from agents.tester_agent import generate_tests; print('Tester agent OK')"
+    - python -c "from agents.security_agent import scan_for_vulnerabilities; print('Security agent OK')"
+    - python -c "from agents.remediation_agent import remediate_vulnerabilities; print('Remediation agent OK')"
+    - python -c "from agents.optimizer_agent import analyze_optimization; print('Optimizer agent OK')"
+    - python -c "from agents.deploy_agent import deploy; print('Deploy agent OK')"
+    - echo "All agents imported successfully"
+  only:
+    - main

@@ -70,7 +70,7 @@ Create a `.env` file:
 ```
 ANTHROPIC_API_KEY=your-anthropic-key
 GITLAB_TOKEN=your-gitlab-token
-GITLAB_USERNAME=your-gitlab-username
+GITLAB_USERNAME=your-gitlab-username 
 WEBHOOK_SECRET=devflow-secret-123
 ```
 

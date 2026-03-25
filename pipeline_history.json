@@ -9,5 +9,16 @@
     "duration": 92,
     "tokens": 33729,
     "cost": 0.0084
+  },
+  {
+    "timestamp": "2026-03-25 11:09:36",
+    "issue": "Add a login button to the homepage",
+    "language": "javascript",
+    "files": 3,
+    "risk": "high",
+    "mr_url": "https://gitlab.com/learner7375212/devflow-ai/-/merge_requests/8",
+    "duration": 97,
+    "tokens": 36244,
+    "cost": 0.0091
   }
 ]

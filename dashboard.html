@@ -15,6 +15,7 @@
         .step.running { border-color: #58a6ff; background: #0d2137; animation: pulse 1.5s infinite; }
         .step.done { border-color: #3fb950; background: #0d2a14; }
         .step.flagged { border-color: #f85149; background: #2a0d0d; }
+        .step.skipped { border-color: #30363d; opacity: 0.4; }
         @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.7} }
         .icon { font-size: 1.5rem; width: 2rem; text-align: center; }
         .info { flex: 1; }
@@ -23,6 +24,7 @@
         .step-title.running { color: #58a6ff; }
         .step-title.done { color: #3fb950; }
         .step-title.flagged { color: #f85149; }
+        .step-title.skipped { color: #8b949e; }
         .step-detail { font-size: 0.8rem; color: #8b949e; margin-top: 0.3rem; }
         .badge { padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.75rem; margin-left: auto; }
         .badge.low { background: #0d2a14; color: #3fb950; border: 1px solid #3fb950; }
@@ -47,6 +49,8 @@
         table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
         th { text-align: left; padding: 0.5rem; color: #8b949e; border-bottom: 1px solid #30363d; }
         td { padding: 0.5rem; border-bottom: 1px solid #21262d; }
+        .score-bar { height: 8px; background: #21262d; border-radius: 4px; margin-top: 0.5rem; overflow: hidden; }
+        .score-fill { height: 100%; border-radius: 4px; background: #3fb950; transition: width 1s ease; }
     </style>
 </head>
 <body>
@@ -100,6 +104,14 @@
                 <div class="step-detail" id="detail-remediate">Waiting...</div>
             </div>
         </div>
+        <div class="step waiting" id="step-optimize">
+            <div class="icon">⚡</div>
+            <div class="info">
+                <div class="step-title waiting" id="title-optimize">Optimizer Agent</div>
+                <div class="step-detail" id="detail-optimize">Waiting...</div>
+            </div>
+            <span id="score-badge" style="display:none;padding:0.2rem 0.6rem;border-radius:12px;font-size:0.75rem;background:#0d2a14;color:#3fb950;border:1px solid #3fb950"></span>
+        </div>
         <div class="step waiting" id="step-deploy">
             <div class="icon">🚀</div>
             <div class="info">
@@ -128,6 +140,28 @@
         <div class="mr-link" id="mr-link" style="display:none">
             🔗 <a id="mr-url" href="#" target="_blank">View Merge Request on GitLab</a>
         </div>
+    </div>
+
+    <div class="summary" id="optimization-section" style="display:none;margin-top:1rem">
+        <h2>⚡ Optimization Report</h2>
+        <div class="metrics">
+            <div class="metric">
+                <div class="metric-value" id="m-score" style="color:#3fb950">0%</div>
+                <div class="metric-label">Security Score</div>
+            </div>
+            <div class="metric">
+                <div class="metric-value" id="m-fixed">0</div>
+                <div class="metric-label">Issues Fixed</div>
+            </div>
+            <div class="metric">
+                <div class="metric-value" id="m-remaining" style="color:#f85149">0</div>
+                <div class="metric-label">Issues Remaining</div>
+            </div>
+        </div>
+        <div class="score-bar" style="margin-top:1rem">
+            <div class="score-fill" id="score-fill" style="width:0%"></div>
+        </div>
+        <div id="optimization-details" style="margin-top:1rem"></div>
     </div>
 
     <div class="summary" id="cost-section" style="display:none;margin-top:1rem">
@@ -178,6 +212,7 @@
             const step = document.getElementById(`step-${id}`);
             const title = document.getElementById(`title-${id}`);
             const detailEl = document.getElementById(`detail-${id}`);
+            if (!step) return;
             step.className = `step ${status}`;
             title.className = `step-title ${status}`;
             if (detail) detailEl.textContent = detail;
@@ -218,10 +253,12 @@
             document.getElementById('runBtn').disabled = true;
             document.getElementById('summary').style.display = 'none';
             document.getElementById('cost-section').style.display = 'none';
+            document.getElementById('optimization-section').style.display = 'none';
             document.getElementById('log').innerHTML = '';
-
-            ['plan','code','test','security','remediate','deploy'].forEach(s => setStep(s, 'waiting', 'Waiting...'));
             document.getElementById('risk-badge').style.display = 'none';
+            document.getElementById('score-badge').style.display = 'none';
+
+            ['plan','code','test','security','remediate','optimize','deploy'].forEach(s => setStep(s, 'waiting', 'Waiting...'));
 
             log(`Starting pipeline for: "${issue}" (${language})`);
 
@@ -270,7 +307,30 @@
                     break;
                 case 'remediate_start': setStep('remediate', 'running', 'Patching vulnerabilities...'); break;
                 case 'remediate_done': setStep('remediate', 'done', `${data.count} files patched`); break;
-                case 'remediate_skip': setStep('remediate', 'done', 'No vulnerabilities — skipped'); break;
+                case 'remediate_skip': setStep('remediate', 'skipped', 'No vulnerabilities — skipped'); break;
+                case 'optimize_start': setStep('optimize', 'running', 'Analyzing improvements...'); break;
+                case 'optimize_skip': setStep('optimize', 'skipped', 'No optimization needed'); break;
+                case 'optimize_done':
+                    setStep('optimize', 'done', `${data.score}% security improvement`);
+                    document.getElementById('score-badge').style.display = 'block';
+                    document.getElementById('score-badge').textContent = data.score + '%';
+                    document.getElementById('optimization-section').style.display = 'block';
+                    document.getElementById('m-score').textContent = data.score + '%';
+                    document.getElementById('m-fixed').textContent = data.fixed;
+                    document.getElementById('m-remaining').textContent = data.remaining;
+                    document.getElementById('score-fill').style.width = data.score + '%';
+                    const details = document.getElementById('optimization-details');
+                    details.innerHTML = data.files.map(f => `
+                        <div style="margin-top:0.75rem;padding:0.75rem;background:#161b22;border-radius:6px;border:1px solid #30363d">
+                            <div style="display:flex;justify-content:space-between;align-items:center">
+                                <span style="color:#c9d1d9;font-weight:bold">${f.filename}</span>
+                                <span style="color:#3fb950">${f.score}%</span>
+                            </div>
+                            <div style="color:#8b949e;font-size:0.8rem;margin-top:0.3rem">${f.summary}</div>
+                            ${f.improvements.map(i => `<div style="color:#3fb950;font-size:0.75rem;margin-top:0.2rem">✓ ${i}</div>`).join('')}
+                        </div>
+                    `).join('');
+                    break;
                 case 'deploy_start': setStep('deploy', 'running', 'Opening MR on GitLab...'); break;
                 case 'deploy_done':
                     setStep('deploy', data.flagged ? 'flagged' : 'done', data.flagged ? 'Flagged for human review' : 'Merged to main');

@@ -35,6 +35,7 @@ def run():
         from agents.tester_agent import generate_tests, save_test_files
         from agents.security_agent import scan_for_vulnerabilities, save_security_report
         from agents.remediation_agent import remediate_vulnerabilities
+        from agents.optimizer_agent import analyze_optimization
         from agents.deploy_agent import deploy, post_pipeline_summary
         from agents.cost_tracker import get_cost, reset
         from agents.history_tracker import save_run
@@ -68,9 +69,17 @@ def run():
         yield send("security_done", message=f"Risk level: {risk}", risk=risk)
 
         remediated = 0
+        optimization_report = None
+
         if risk in ("medium", "high"):
             yield send("remediate_start", message="Remediating vulnerabilities...")
             remediated = sum(1 for r in security_result["security_report"] if r["findings"])
+
+            original_files = {}
+            for filepath in saved_files:
+                with open(filepath, "r") as f:
+                    original_files[filepath] = f.read()
+
             saved_files = remediate_vulnerabilities(saved_files, security_result)
             test_result = generate_tests(saved_files)
             save_test_files(test_result["test_files"])
@@ -78,8 +87,19 @@ def run():
             save_security_report(security_result)
             risk = get_highest_risk(security_result)
             yield send("remediate_done", message=f"Patched {remediated} files", count=remediated)
+
+            yield send("optimize_start", message="Analyzing optimization...")
+            optimization_report = analyze_optimization(original_files, saved_files)
+            yield send("optimize_done",
+                message=f"Optimization score: {optimization_report['overall_score']}%",
+                score=optimization_report['overall_score'],
+                fixed=optimization_report['total_issues_fixed'],
+                remaining=optimization_report['total_issues_remaining'],
+                files=optimization_report['files']
+            )
         else:
             yield send("remediate_skip", message="No vulnerabilities found")
+            yield send("optimize_skip", message="No optimization needed")
 
         yield send("deploy_start", message="Deploying to GitLab...")
         auto_merge = risk == "low"

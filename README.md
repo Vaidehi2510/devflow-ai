@@ -120,11 +120,6 @@ The real-time dashboard shows every agent running live with color-coded
 status, security risk badges, optimization scores, cost breakdown, and
 full pipeline history.
 
-## Prize Tracks
-
-- GitLab Grand Prize ($15K)
-- GitLab + Anthropic ($10K) — powered by Claude
-- Most Technically Impressive ($5K)
 
 ## License
 

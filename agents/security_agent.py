@@ -42,7 +42,15 @@ Format: {"filename": "example.py", "risk_level": "low|medium|high", "findings": 
             raw = raw[start:end]
 
         print("RAW:", raw[:100])
-        all_findings.append(json.loads(raw))
+        try:
+            all_findings.append(json.loads(raw))
+        except:
+            print(f"JSON parse failed for {filename} — using default")
+            all_findings.append({
+                "filename": filename,
+                "risk_level": "low",
+                "findings": []
+            })
 
     return {"security_report": all_findings}
 

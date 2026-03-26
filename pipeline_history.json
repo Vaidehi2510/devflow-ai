@@ -20,5 +20,16 @@
     "duration": 97,
     "tokens": 36244,
     "cost": 0.0091
+  },
+  {
+    "timestamp": "2026-03-25 19:12:03",
+    "issue": "fine tune an LLM preferably lamma 3 or aboveAdd a login button to the homepage",
+    "language": "python",
+    "files": 3,
+    "risk": "high",
+    "mr_url": "https://gitlab.com/learner7375212/devflow-ai/-/merge_requests/9",
+    "duration": 93,
+    "tokens": 34845,
+    "cost": 0.0087
   }
 ]
